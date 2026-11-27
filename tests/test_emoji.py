@@ -35,3 +35,40 @@ def test_variant():
 def test_variant_non_default():
     render_result = render(Emoji("warning", variant="emoji"))
     assert render_result == "⚠" + "\ufe0f"
+
+
+def test_replace_skips_when_no_colon(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    from rich._emoji_replace import _emoji_replace
+    from rich.markup import render as render_markup
+
+    calls: list[str] = []
+
+    def fail_if_called(repl, text: str) -> str:
+        calls.append(text)
+        return text
+
+    assert (
+        _emoji_replace(
+            "plain text without colons",
+            default_variant="emoji",
+            _emoji_sub=fail_if_called,
+        )
+        == "plain text without colons"
+    )
+    assert calls == []
+
+    assert (
+        _emoji_replace(
+            "has :colon",
+            _emoji_sub=fail_if_called,
+        )
+        == "has :colon"
+    )
+    assert calls == ["has :colon"]
+
+    monkeypatch.delitem(sys.modules, "rich._emoji_codes", raising=False)
+    assert str(render_markup("[bold]hello[/bold] world")) == "hello world"
+    assert Emoji.replace("hello world") == "hello world"
+    assert "rich._emoji_codes" not in sys.modules
